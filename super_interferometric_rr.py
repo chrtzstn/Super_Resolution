@@ -4,41 +4,72 @@ from scipy import signal as sgnl
 from scipy.fft import fft, fftfreq, fftshift
 
 
-def waveform(t_max, n_smpls):
+def waveform(zeit, tau):
     # zeit = np.linspace(-t_max / 2.0, t_max / 2.0, n_smpls, endpoint=False)
-    zeit = np.arange(-n_smpls, n_smpls) * (1./n_smpls) * t_max
     wf = np.zeros(len(zeit))
+    wf_tau = np.zeros(len(zeit))
     a = 1.0
     h = 0.7
     alpha = h / a
+
+    ########## between -a and a
     mask = (zeit >= -a) & (zeit <= a)
     wf[mask] = alpha * zeit[mask]
 
+    mask_tau = (zeit >= - a + tau) & (zeit <= a + tau)
+    wf_tau[mask_tau] = alpha * (zeit[mask_tau]-tau)
+
+    ########## between a and b
     b = (2.0 * h + 1) / alpha
     mask = (zeit >= a) & (zeit <= b)
     wf[mask] = - alpha * (zeit[mask] - 2.0 * a)
 
+    mask_tau = (zeit >= a + tau) & (zeit <= b + tau)
+    wf_tau[mask_tau] = - alpha * (zeit[mask_tau]-tau - 2.0 * a)
+
+    ########## between -b and -a
     mask = (zeit >= -b) & (zeit <= -a)
     wf[mask] = - alpha * (zeit[mask] + 2.0 * a)
+
+    mask_tau = (zeit >= -b + tau) & (zeit <= -a + tau)
+    wf_tau[mask_tau] = - alpha * (zeit[mask_tau]-tau + 2.0 * a)
 
     c = 6.0
     mask = (zeit >= b) & (zeit <= c)
     wf[mask] = - 1.0
+
+    mask_tau = (zeit >= b + tau) & (zeit <= c + tau)
+    wf_tau[mask_tau] = -1.0
+
     mask = (zeit >= -c) & (zeit <= -b)
     wf[mask] = 1.0
 
+    mask_tau = (zeit >= -c + tau) & (zeit <= -b + tau)
+    wf_tau[mask_tau] = 1.0
+
+    ######### between c and d
     d = b - 2.0 * a + c
     mask = (zeit > c) & (zeit <= d)
     wf[mask] = alpha * (zeit[mask] - d)
+
+    mask_tau = (zeit > c + tau) & (zeit <= d + tau)
+    wf_tau[mask_tau] = alpha * (zeit[mask_tau]-tau - d)
+
+    ######### between -d and -c
     mask = (zeit >= -d) & (zeit <= -c)
     wf[mask] = alpha * (zeit[mask] + d)
 
-    return zeit, wf
+    mask_tau = (zeit >= -d + tau) & (zeit <= -c + tau)
+    wf_tau[mask_tau] = alpha * (zeit[mask_tau]-tau + d)
+
+    return wf, wf_tau
 
 
 T = 10.0
 N = 1000
-time, signal = waveform(T, 1000)
+time = np.arange(-N, N) * (1. / N) * T
+
+signal, signal_tau = waveform(time, tau=0.5)
 N_fft = 2 ** (int(np.ceil(np.log2(N))) + 2)
 sig_spectrum = np.abs(fftshift(fft(signal, N_fft)))
 freq = fftshift(fftfreq(N_fft, T / N_fft))
@@ -69,10 +100,15 @@ for ax_ in (ax0, ax1):
     ax_.legend()
 plt.show()
 
-bb = sgnl.firwin(100, f_c, width=width, fs=fs)
+# windows = ['blackman', 'hamming', 'hann', 'bartlett', 'flattop']
+# window = windows[4]
+f_c, width = 0.01, 1.0
+bb = sgnl.firwin(numtaps=200, cutoff=f_c, width=width, fs=fs)
 
 fig, ax = plt.subplots(1, 1, figsize=(10, 5))
 ax.plot(bb)
+ax.set_title('FIR Filter', fontsize=18)
+ax.set_xlabel('Index', fontsize=16)
 ax.grid(True)
 plt.show()
 
@@ -80,20 +116,25 @@ signal_filtered = sgnl.lfilter(bb, 1, signal)
 
 fig, ax = plt.subplots(2, 1, figsize=(12, 10))
 ax[0].plot(time, signal)
+ax[0].plot(time, signal_tau, color='green')
 ax[0].plot(time, signal_filtered, color='red')
 # ax[0].plot(bb)
-ax[0].legend(['Original Signal', 'Filtered Signal'])
+ax[0].legend(['Original Signal', 'Filtered Signal'], fontsize=12)
 ax[0].grid(True)
-ax[0].set_title('Waveform')
-ax[0].set_xlabel('Time [s]')
-ax[0].set_ylabel('Amplitude')
+ax[0].set_title('Waveform', fontsize=16)
+ax[0].set_xlabel('Time [s]', fontsize=16)
+ax[0].set_ylabel('Amplitude', fontsize=16)
 
 sig_spectrum_dB = 20 * np.log10(sig_spectrum)
-ax[1].plot(freq, sig_spectrum_dB)
+ax[1].plot(freq, sig_spectrum_dB, label='Original Signal')
+sig_spectrum = np.abs(fftshift(fft(signal_filtered, N_fft)))
+sig_spectrum_dB = 20 * np.log10(sig_spectrum)
+ax[1].plot(freq, sig_spectrum_dB, color='red', label='Filtered Signal')
 ax[1].grid(True)
-ax[1].set_title('Signal Spectrum')
-ax[1].set_xlabel('Frequency [Hz]')
-ax[1].set_ylabel('Amplitude')
+ax[1].set_title('Signal Spectrum', fontsize=16)
+ax[1].set_xlabel('Frequency [Hz]', fontsize=16)
+ax[1].set_ylabel('Amplitude', fontsize=16)
+ax[1].legend(loc='upper right', fontsize=12)
 ax[1].set_xlim([-20, 20])
 ax[1].set_ylim([-10, np.ceil(0.1*max(sig_spectrum_dB))*10.0])
 plt.tight_layout()
