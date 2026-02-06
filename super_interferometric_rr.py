@@ -65,63 +65,69 @@ def waveform(zeit, tau):
     return wf, wf_tau
 
 
-T = 10.0
+T = 20.0
 N = 1000
-time = np.arange(-N, N) * (1. / N) * T
-
-signal, signal_tau = waveform(time, tau=0.5)
+time = np.arange(-N, 2*N) * (T/N)
+tau = 4.0
+signal, signal_tau = waveform(time, tau)
 N_fft = 2 ** (int(np.ceil(np.log2(N))) + 2)
 sig_spectrum = np.abs(fftshift(fft(signal, N_fft)))
 freq = fftshift(fftfreq(N_fft, T / N_fft))
 
-fs = 0.5 * N / T  # sampling frequency and number of taps
-f_c, width = 0.01, 1.0  # corner frequency (-6 dB gain)
-taps = [20, 40, 60]  # number of taps
-
-fg, (ax0, ax1) = plt.subplots(2, 1, sharex='all', layout="constrained",
-                              figsize=(10, 8))
-ax0.set_title(rf"Response of ${f_c}\,$Hz low-pass Filter with " +
-              rf"${width}\,$Hz transition region")
-ax0.set(ylabel="Gain in dB", xlim=(0, fs / 2))
-ax1.set(xlabel=rf"Frequency $f\,$ in hertz (sampling frequency $f_S={fs}\,$Hz)",
-        ylabel="Phase in Degrees")
-
-for n in taps:  # calculate filter and plot response:
-    bb = sgnl.firwin(n, f_c, width=width, fs=fs)
-    f, H = sgnl.freqz(bb, fs=fs)  # calculate frequency response
-    H_dB, H_ph = 20 * np.log10(abs(H)), np.rad2deg(np.unwrap(np.angle(H)))
-    H_ph[H_dB < -150] = np.nan
-    ax0.plot(f, H_dB, alpha=.5, label=rf"{n} taps")
-    ax1.plot(f, H_ph, alpha=.5, label=rf"{n} taps")
-for ax_ in (ax0, ax1):
-    ax_.axvspan(f_c - width / 2, f_c + width / 2, color='gray', alpha=.25)
-    ax_.axvline(f_c, color='gray', linestyle='--', alpha=.5)
-    ax_.grid()
-    ax_.legend()
-plt.show()
+# fs = 0.5 * N / T  # sampling frequency and number of taps
+# f_c, width = 0.01, 1.0  # corner frequency (-6 dB gain)
+# taps = [20, 40, 60]  # number of taps
+#
+# fg, (ax0, ax1) = plt.subplots(2, 1, sharex='all', layout="constrained",
+#                               figsize=(10, 8))
+# ax0.set_title(rf"Response of ${f_c}\,$Hz low-pass Filter with " +
+#               rf"${width}\,$Hz transition region")
+# ax0.set(ylabel="Gain in dB", xlim=(0, fs / 2))
+# ax1.set(xlabel=rf"Frequency $f\,$ in hertz (sampling frequency $f_S={fs}\,$Hz)",
+#         ylabel="Phase in Degrees")
+#
+# for n in taps:  # calculate filter and plot response:
+#     bb = sgnl.firwin(n, f_c, width=width, fs=fs)
+#     f, H = sgnl.freqz(bb, fs=fs)  # calculate frequency response
+#     H_dB, H_ph = 20 * np.log10(abs(H)), np.rad2deg(np.unwrap(np.angle(H)))
+#     H_ph[H_dB < -150] = np.nan
+#     ax0.plot(f, H_dB, alpha=.5, label=rf"{n} taps")
+#     ax1.plot(f, H_ph, alpha=.5, label=rf"{n} taps")
+# for ax_ in (ax0, ax1):
+#     ax_.axvspan(f_c - width / 2, f_c + width / 2, color='gray', alpha=.25)
+#     ax_.axvline(f_c, color='gray', linestyle='--', alpha=.5)
+#     ax_.grid()
+#     ax_.legend()
+# plt.show()
 
 # windows = ['blackman', 'hamming', 'hann', 'bartlett', 'flattop']
 # window = windows[4]
+
+fs = 0.5 * N / T  # sampling frequency
 f_c, width = 0.01, 1.0
 bb = sgnl.firwin(numtaps=200, cutoff=f_c, width=width, fs=fs)
 
 fig, ax = plt.subplots(1, 1, figsize=(10, 5))
 ax.plot(bb)
-ax.set_title('FIR Filter', fontsize=18)
+ax.set_title(f"FIR Filter, tau = {tau:.3f}", fontsize=20)
 ax.set_xlabel('Index', fontsize=16)
 ax.grid(True)
 plt.show()
 
 signal_filtered = sgnl.lfilter(bb, 1, signal)
+signal_filtered_tau = sgnl.lfilter(bb, 1, signal_tau)
+signal_sum = signal_filtered + signal_filtered_tau
+signal_conv = sgnl.convolve(signal_sum, signal_filtered, mode='same')
 
 fig, ax = plt.subplots(2, 1, figsize=(12, 10))
 ax[0].plot(time, signal)
 ax[0].plot(time, signal_tau, color='green')
 ax[0].plot(time, signal_filtered, color='red')
+ax[0].plot(time, signal_filtered_tau, color='red')
 # ax[0].plot(bb)
 ax[0].legend(['Original Signal', 'Filtered Signal'], fontsize=12)
 ax[0].grid(True)
-ax[0].set_title('Waveform', fontsize=16)
+ax[0].set_title('Waveform', fontsize=20)
 ax[0].set_xlabel('Time [s]', fontsize=16)
 ax[0].set_ylabel('Amplitude', fontsize=16)
 
@@ -131,11 +137,39 @@ sig_spectrum = np.abs(fftshift(fft(signal_filtered, N_fft)))
 sig_spectrum_dB = 20 * np.log10(sig_spectrum)
 ax[1].plot(freq, sig_spectrum_dB, color='red', label='Filtered Signal')
 ax[1].grid(True)
-ax[1].set_title('Signal Spectrum', fontsize=16)
+ax[1].set_title('Signal Spectrum', fontsize=20)
 ax[1].set_xlabel('Frequency [Hz]', fontsize=16)
 ax[1].set_ylabel('Amplitude', fontsize=16)
 ax[1].legend(loc='upper right', fontsize=12)
 ax[1].set_xlim([-20, 20])
 ax[1].set_ylim([-10, np.ceil(0.1*max(sig_spectrum_dB))*10.0])
+plt.tight_layout()
+plt.show()
+
+fig, ax = plt.subplots(2, 1, figsize=(12, 10))
+# ax[0].plot(time, signal)
+# ax[0].plot(time, signal_tau, color='green')
+ax[0].plot(time, signal_filtered, color='red')
+ax[0].plot(time, signal_filtered_tau, color='red')
+ax[0].plot(time, signal_sum, color='blue', label='signal_sum')
+# ax[0].plot(bb)
+ax[0].legend(['Signal', 'Signal_tau'], fontsize=12)
+ax[0].grid(True)
+ax[0].set_title(f"Waveforms, tau = {tau:.3f}", fontsize=20)
+ax[0].set_xlabel('Time [s]', fontsize=16)
+ax[0].set_ylabel('Amplitude', fontsize=16)
+
+# sig_spectrum_dB = 20 * np.log10(sig_spectrum)
+# ax[1].plot(freq, sig_spectrum_dB, label='Original Signal')
+# sig_spectrum = np.abs(fftshift(fft(signal_filtered, N_fft)))
+# sig_spectrum_dB = 20 * np.log10(sig_spectrum)
+ax[1].plot(time, np.abs(signal_conv), color='green', label='signal_corr')
+ax[1].grid(True)
+ax[1].set_title('Signal Sum', fontsize=20)
+ax[1].set_xlabel('Time', fontsize=16)
+ax[1].set_ylabel('Amplitude', fontsize=16)
+ax[1].legend(loc='upper right', fontsize=12)
+# ax[1].set_xlim([-20, 20])
+# ax[1].set_ylim([-10, np.ceil(0.1*max(sig_spectrum_dB))*10.0])
 plt.tight_layout()
 plt.show()
